@@ -1,5 +1,9 @@
 # FrontierForge — Frontier Computation Workbench
 
+## Description
+
+CPU-only Python workbench for quantum, neuromorphic and Bayesian-risk experiments with JSON outputs.
+
 **Version 2.0.0 | CPU-only | Pure Python reference implementations**
 
 FrontierForge is a separate experimental workspace for exploring computational paradigms that are not yet routine in mainstream application engineering. V1 covered quantum-classical optimization, neuromorphic event streams and Bayesian release risk. V2 adds four CPU simulations: coherent photonic meshes, cellular automata, reversible logic and reservoir computing.
