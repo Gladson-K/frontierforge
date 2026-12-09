@@ -1,0 +1,22 @@
+{
+  "name": "FrontierForge",
+  "slug": "frontierforge",
+  "repo": "https://github.com/Gladson-K/frontierforge",
+  "tagline": "Frontier computation workbench",
+  "description": "CPU-only quantum, neuromorphic, photonic and Bayesian experiments with JSON output.",
+  "version": "2.0.0",
+  "stack": [
+    "Python",
+    "Simulation"
+  ],
+  "safety": null,
+  "checks": [
+    "python -m pytest -q",
+    "python -m frontierforge.cli --help"
+  ],
+  "links": {
+    "Repository": "https://github.com/Gladson-K/frontierforge",
+    "README": "https://github.com/Gladson-K/frontierforge#readme"
+  },
+  "footer": "Read-only local console \u00b7 synthetic/demo data only"
+}
