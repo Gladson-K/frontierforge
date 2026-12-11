@@ -18,5 +18,14 @@
     "Repository": "https://github.com/Gladson-K/frontierforge",
     "README": "https://github.com/Gladson-K/frontierforge#readme"
   },
-  "footer": "Read-only local console \u00b7 synthetic/demo data only"
+  "footer": "Read-only local console · synthetic/demo data only",
+  "domain": "Research & Simulation",
+  "accent": "#d0a8ff",
+  "use_cases": [
+    "Explore alternative computing paradigms without special hardware.",
+    "Run quick algorithm demos for teaching or research notes.",
+    "Compare model behavior on synthetic tasks."
+  ],
+  "quick_start": "python -m frontierforge.cli quantum-demo",
+  "models": []
 }
