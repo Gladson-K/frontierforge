@@ -28,6 +28,19 @@ python3 --version                 # Python 3.10+
 
 No external Python packages are required. Run from this directory. Windows users can use `py -m venv .venv` and `.venv\\Scripts\\python.exe -m frontierforge.cli ...`.
 
+## Local GUI
+
+The local console is a dependency-free Python HTTP backend with a vanilla ES-module frontend. It runs only registered, seeded CPU simulations on `127.0.0.1`.
+
+```bash
+.venv/bin/python -m gui.backend.server
+# open http://127.0.0.1:18112
+./gui/run_tests.sh                 # backend + frontend tests
+./gui/run_tests.sh --docker        # same tests in Docker
+```
+
+`POST /api/run` accepts `{"engine": "<id>", "params": {...}}`. The UI validates every parameter against the same backend bounds, shows metrics, bounded bar charts and raw JSON, and keeps a small local run history. See `docs/GUI.md` for the API, security model and Docker commands.
+
 ## Engines
 
 ### V1 — included unchanged
@@ -48,7 +61,8 @@ No external Python packages are required. Run from this directory. Windows users
 - Focused engine tests: `tests/test_photonic.py`, `tests/test_cellular.py`, `tests/test_reversible.py`, `tests/test_reservoir.py`.
 - Full suite: `python -m unittest discover -s tests -v`.
 - `tests/run_and_report.py` runs local tests, all CLI demos and optionally the eight Docker pipelines, then writes `docs/TEST-RESULTS.md` with full logs for every command and per-testcase statuses, including failures.
-- Docker has one image per use case plus a test image; see `docs/DOCKER.md`.
+- GUI tests: `./gui/run_tests.sh` runs 14 Python tests and 9 Node tests; `--docker` runs both suites in containers.
+- Docker has one image per use case, a test image, and GUI runtime/test images; see `docs/DOCKER.md`.
 
 ## Governance and claims
 

@@ -1,7 +1,8 @@
 # Docker pipelines
 
-Each V2 use case has its own small image. Docker Compose is not used; the daemon
-is sufficient. Build and run from the repository root.
+Each V2 use case has its own small image. Plain Docker commands are the supported
+baseline; Docker Compose is optional and not required. Build and run from the
+repository root.
 
 | Image | Command |
 | --- | --- |
@@ -13,6 +14,9 @@ is sufficient. Build and run from the repository root.
 | `frontierforge:reversible` | `docker build -f docker/Dockerfile.reversible -t frontierforge:reversible . && docker run --rm frontierforge:reversible` |
 | `frontierforge:reservoir` | `docker build -f docker/Dockerfile.reservoir -t frontierforge:reservoir . && docker run --rm frontierforge:reservoir` |
 | `frontierforge:tests` | `docker build -f docker/Dockerfile.tests -t frontierforge:tests . && docker run --rm frontierforge:tests` |
+| `frontierforge:gui` | `docker build -f gui/Dockerfile -t frontierforge:gui . && docker run --rm -p 127.0.0.1:18112:18112 --read-only --tmpfs /tmp frontierforge:gui` |
+| `frontierforge-gui-backend-test` | `docker build -f gui/Dockerfile.test -t frontierforge-gui-backend-test . && docker run --rm frontierforge-gui-backend-test` |
+| `frontierforge-gui-frontend-test` | `docker build -f gui/Dockerfile.frontend-test -t frontierforge-gui-frontend-test . && docker run --rm frontierforge-gui-frontend-test` |
 
 Run every image with `./docker/run_all.sh`. All images are based on
 `python:3.12-slim`, install no third-party packages, and execute a fixed seeded

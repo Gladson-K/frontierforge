@@ -1,31 +1,26 @@
 services:
   console:
-    build: .
+    build:
+      context: ..
+      dockerfile: gui/Dockerfile
     ports:
-      - "127.0.0.1:18112:8000"
-    environment:
-      REPO_ROOT: /repo
-    volumes:
-      - ..:/repo:ro
+      - "127.0.0.1:18112:18112"
     read_only: true
     tmpfs:
       - /tmp
-    security_opt:
-      - no-new-privileges:true
     cap_drop:
       - ALL
-    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
 
-  test:
+  backend-test:
     profiles: ["test"]
     build:
-      context: .
-      dockerfile: Dockerfile.test
-    environment:
-      REPO_ROOT: /repo
-    volumes:
-      - ..:/repo:ro
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
+      context: ..
+      dockerfile: gui/Dockerfile.test
+
+  frontend-test:
+    profiles: ["test"]
+    build:
+      context: ..
+      dockerfile: gui/Dockerfile.frontend-test

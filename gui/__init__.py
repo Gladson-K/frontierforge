@@ -1,0 +1,1 @@
+"""FrontierForge GUI package."""

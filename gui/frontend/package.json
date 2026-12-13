@@ -1,0 +1,10 @@
+{
+  "name": "frontierforge-gui-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Dependency-free frontend for the FrontierForge local console.",
+  "scripts": {
+    "test": "node --test logic.test.js"
+  }
+}

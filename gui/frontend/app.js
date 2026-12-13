@@ -1,246 +1,383 @@
-const state = { meta: null, docs: [], files: [] };
+import {
+  HISTORY_KEY,
+  THEME_KEY,
+  barWidth,
+  buildRunBody,
+  clampNumber,
+  formatClock,
+  formatDuration,
+  formatNumber,
+  formatPercent,
+  historyLabel,
+  metricTone,
+  parseHash,
+  pickEngine,
+  pushHistory,
+  validateHistory,
+} from "./logic.js";
 
-const $ = (sel) => document.querySelector(sel);
-const el = (tag, props = {}, ...kids) => {
-  const node = Object.assign(document.createElement(tag), props);
-  for (const kid of kids) node.append(kid);
-  return node;
+const $ = (selector, root = document) => root.querySelector(selector);
+
+const state = {
+  engines: [],
+  meta: null,
+  health: null,
+  engine: null,
+  history: [],
+  busy: false,
+  lastBundle: null,
 };
 
-async function api(path, params) {
-  const url = new URL(path, window.location.origin);
-  if (params) for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: { accept: "application/json" } });
-  if (!res.ok) {
-    let detail = res.statusText;
-    try { detail = (await res.json()).error || detail; } catch { /* ignore */ }
-    throw new Error(`${res.status}: ${detail}`);
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === null || value === undefined) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value;
+    else if (key === "dataset") Object.assign(node.dataset, value);
+    else node.setAttribute(key, String(value));
   }
-  return res.json();
+  for (const child of children) {
+    if (child === null || child === undefined) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
 }
 
-function switchView(name) {
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
-  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+async function api(path, options = {}) {
+  const headers = { Accept: "application/json", ...(options.headers || {}) };
+  if (options.body) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, { ...options, headers });
+  let payload = null;
+  try { payload = await response.json(); } catch { /* handled below */ }
+  if (!response.ok || payload?.ok === false) {
+    throw new Error(payload?.error || `${response.status} ${response.statusText}`);
+  }
+  return payload;
+}
+
+function storageGet(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value;
+  } catch { return fallback; }
+}
+
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage may be blocked */ }
 }
 
 function initTheme() {
-  const saved = localStorage.getItem("console-theme");
-  if (saved) document.documentElement.dataset.theme = saved;
+  const saved = storageGet(THEME_KEY, "");
+  document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
   $("#theme-toggle").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("console-theme", next);
+    storageSet(THEME_KEY, next);
   });
 }
 
-function renderCards(meta, health) {
-  const cards = [
-    ["Status", health.status === "ok" ? "Online" : "Offline"],
-    ["Version", meta.version || "—"],
-    ["Stack", (meta.stack || []).slice(0, 2).join(" · ") || "—"],
-    ["Docs", state.docs.length || "—"],
-    ["Files", state.files.length || "—"],
-  ];
-  const host = $("#meta-cards");
+function loadHistory() {
+  try {
+    state.history = validateHistory(JSON.parse(storageGet(HISTORY_KEY, "[]")));
+  } catch { state.history = []; }
+  renderHistory();
+}
+
+function persistHistory() {
+  storageSet(HISTORY_KEY, JSON.stringify(state.history));
+}
+
+function showError(message) {
+  $("#error-text").textContent = message;
+  $("#error-banner").hidden = false;
+}
+
+function clearError() {
+  $("#error-banner").hidden = true;
+  $("#error-text").textContent = "";
+}
+
+function setStatus(text, kind = "") {
+  const node = $("#run-status");
+  node.textContent = text;
+  node.className = `status ${kind}`.trim();
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  const button = $("#run-button");
+  button.disabled = busy;
+  button.textContent = busy ? "Running…" : "Run simulation";
+  $(".result-panel").setAttribute("aria-busy", busy ? "true" : "false");
+}
+
+function updateHash(engineId) {
+  const next = `#${engineId}`;
+  if (window.location.hash !== next) {
+    window.history.replaceState(null, "", next);
+  }
+}
+
+function renderEngineList() {
+  const list = $("#engine-list");
+  list.replaceChildren();
+  for (const engine of state.engines) {
+    const active = engine.id === state.engine?.id;
+    const button = el("button", {
+      type: "button",
+      class: `engine-button${active ? " active" : ""}`,
+      dataset: { engine: engine.id },
+      "aria-current": active ? "true" : "false",
+    },
+      el("span", { class: "engine-dot", "aria-hidden": "true" }),
+      el("span", { class: "engine-copy" },
+        el("span", { class: "engine-name", text: engine.name }),
+        el("span", { class: "engine-meta", text: `${engine.category} · ${engine.params.length} params` })),
+    );
+    button.addEventListener("click", () => selectEngine(engine.id));
+    list.append(button);
+  }
+}
+
+function renderParams(values = null) {
+  const engine = state.engine;
+  const host = $("#params-fields");
   host.replaceChildren();
-  for (const [label, value] of cards) {
-    host.append(el("div", { className: "card" },
-      el("div", { className: "label", textContent: label }),
-      el("div", { className: "value", textContent: String(value) })));
-  }
-}
+  $("#param-count").textContent = engine.params.length
+    ? `${engine.params.length} controls`
+    : "no parameters";
 
-function renderUseCases(meta) {
-  const useCases = meta.use_cases || [];
-  const useList = $("#use-case-list");
-  useList.replaceChildren();
-  if (!useCases.length) {
-    useList.append(el("li", { className: "muted", textContent: "No use cases documented yet." }));
-  }
-  for (const item of useCases) {
-    const li = el("li", { className: "use-item" });
-    if (typeof item === "string") {
-      li.textContent = item;
-    } else {
-      if (item.title) li.append(el("strong", { textContent: item.title }));
-      if (item.description) li.append(el("span", { textContent: item.description }));
-    }
-    useList.append(li);
+  if (!engine.params.length) {
+    host.append(el("p", { class: "empty-params", text: "This engine runs with fixed seeded inputs." }));
+    return;
   }
 
-  const models = meta.models || [];
-  const modelList = $("#model-list");
-  modelList.replaceChildren();
-  if (!models.length) {
-    modelList.append(el("li", { className: "muted", textContent: "No model links configured." }));
-  }
-  for (const model of models) {
-    const li = el("li", { className: "model-item" });
-    const link = el("a", {
-      href: model.url,
-      target: "_blank",
-      rel: "noreferrer noopener",
-      textContent: model.name,
+  for (const spec of engine.params) {
+    const input = el("input", {
+      type: "number",
+      name: spec.key,
+      id: `param-${spec.key}`,
+      min: spec.min,
+      max: spec.max,
+      step: spec.step,
+      inputmode: spec.type === "int" ? "numeric" : "decimal",
     });
-    li.append(link);
-    if (model.license) li.append(el("span", { className: "chip", textContent: model.license }));
-    if (model.note) li.append(el("span", { className: "muted small", textContent: model.note }));
-    modelList.append(li);
+    input.value = values?.[spec.key] ?? spec.default;
+    input.addEventListener("change", () => {
+      input.value = clampNumber(input.value, spec);
+    });
+    const label = el("label", { class: "param", for: `param-${spec.key}` },
+      el("span", { class: "param-top" },
+        el("span", { class: "param-label", text: spec.label }),
+        el("code", { class: "param-key", text: spec.key })),
+      input,
+      el("span", { class: "param-help", text: spec.help || "" }),
+    );
+    host.append(label);
   }
-
-  const quickStart = meta.quick_start;
-  $("#quick-start").textContent = Array.isArray(quickStart)
-    ? quickStart.join("\n")
-    : quickStart || "No quick-start command documented.";
 }
 
-function renderOverview(meta) {
-  $("#repo-name").textContent = `${meta.name} Console`;
-  $("#repo-tagline").textContent = meta.tagline || "Local read-only dashboard";
-  $("#repo-description").textContent = meta.description || "No description provided.";
-  $("#footer-note").textContent = meta.footer || "Read-only local console · synthetic/demo data only";
-  document.title = `${meta.name} Console`;
-  if (meta.accent) document.documentElement.style.setProperty("--project-accent", meta.accent);
-  renderUseCases(meta);
-
-  const links = $("#repo-links");
-  links.replaceChildren();
-  for (const [label, href] of Object.entries(meta.links || {})) {
-    if (!href) continue;
-    links.append(el("a", { href, target: "_blank", rel: "noreferrer noopener", textContent: label }));
+function readParams() {
+  const values = {};
+  for (const spec of state.engine.params) {
+    const input = $(`#param-${spec.key}`);
+    const value = clampNumber(input.value, spec);
+    input.value = value;
+    values[spec.key] = value;
   }
-
-  const stack = $("#repo-stack");
-  stack.replaceChildren();
-  if (meta.domain) stack.append(el("span", { className: "chip", textContent: meta.domain }));
-  for (const item of meta.stack || []) stack.append(el("span", { className: "chip", textContent: item }));
-
-  const notice = $("#repo-safety");
-  if (meta.safety) {
-    notice.hidden = false;
-    notice.textContent = meta.safety;
-  }
-
-  const checks = $("#check-list");
-  checks.replaceChildren();
-  for (const cmd of meta.checks || []) checks.append(el("li", { textContent: cmd }));
+  return values;
 }
 
-function renderDocsList(filter = "") {
-  const list = $("#doc-list");
-  list.replaceChildren();
-  const q = filter.toLowerCase();
-  let shown = 0;
-  for (const path of state.docs) {
-    if (q && !path.toLowerCase().includes(q)) continue;
-    const li = el("li", { textContent: path, title: path });
-    li.addEventListener("click", () => openDoc(path, li));
-    list.append(li);
-    if (++shown >= 400) break;
+function selectEngine(engineId, { autoRun = true, params = null } = {}) {
+  const engine = pickEngine(state.engines, engineId);
+  if (!engine) return;
+  const changed = state.engine?.id !== engine.id;
+  state.engine = engine;
+  document.documentElement.dataset.engine = engine.id;
+  updateHash(engine.id);
+  renderEngineList();
+  $("#engine-category").textContent = `${engine.category} engine`;
+  $("#engine-title").textContent = engine.name;
+  $("#engine-description").textContent = engine.description;
+  renderParams(params);
+  if (changed) {
+    state.lastBundle = null;
+    $("#result-content").hidden = true;
+    $("#result-empty").hidden = false;
+    setStatus("Idle");
   }
-  if (!shown) list.append(el("li", { className: "muted", textContent: "No documents found." }));
+  clearError();
+  if (autoRun) runEngine();
 }
 
-async function openDoc(path, node) {
-  document.querySelectorAll("#doc-list li").forEach((li) => li.classList.remove("active"));
-  node?.classList.add("active");
-  $("#doc-title").textContent = path;
-  $("#doc-body").textContent = "Loading…";
+function makeMetric(metric) {
+  const tone = metricTone(metric.tone);
+  return el("div", { class: `metric ${tone}` },
+    el("span", { class: "metric-label", text: metric.label }),
+    el("strong", { class: "metric-value", text: metric.value }),
+  );
+}
+
+function formatBarValue(bar) {
+  if (Number(bar.max) === 1 && Number(bar.value) <= 1) return formatPercent(bar.value);
+  return formatNumber(bar.value, 3);
+}
+
+function makeBar(bar, index) {
+  const width = barWidth(bar.value, bar.max);
+  const progress = el("progress", {
+    class: "bar-progress",
+    max: 100,
+    value: width,
+    "aria-label": `${bar.label}: ${formatBarValue(bar)}`,
+  });
+  const row = el("div", { class: `bar-row tone-${index % 4}` },
+    el("span", { class: "bar-label", text: bar.label }),
+    progress,
+    el("span", { class: "bar-value", text: formatBarValue(bar) }),
+  );
+  return row;
+}
+
+function renderResult(bundle) {
+  $("#result-empty").hidden = true;
+  $("#result-content").hidden = false;
+  $("#metrics").replaceChildren(...(bundle.summary || []).map(makeMetric));
+  $("#bars").replaceChildren(...(bundle.bars || []).map(makeBar));
+  $("#bar-note").textContent = bundle.bar_note || "";
+  $("#insight").textContent = bundle.insight || "";
+  const params = Object.entries(bundle.params || {})
+    .map(([key, value]) => `${key}=${value}`).join(", ") || "fixed inputs";
+  $("#result-meta").textContent = `${formatClock(bundle.generated_at)} · ${formatDuration(bundle.duration_ms)} · ${params}`;
+  $("#raw-json").textContent = JSON.stringify(bundle.result ?? bundle, null, 2);
+  state.lastBundle = bundle;
+}
+
+async function runEngine() {
+  if (!state.engine || state.busy) return;
+  setBusy(true);
+  clearError();
+  setStatus("Running…", "running");
   try {
-    const data = await api("/api/file", { rel: path });
-    $("#doc-meta").textContent = `${data.size.toLocaleString()} bytes`;
-    $("#doc-body").textContent = data.content;
-  } catch (err) {
-    $("#doc-body").textContent = String(err);
-    $("#doc-body").classList.add("error");
+    const bundle = await api("/api/run", {
+      method: "POST",
+      body: JSON.stringify(buildRunBody(state.engine.id, readParams())),
+    });
+    renderResult(bundle);
+    state.history = pushHistory(state.history, bundle);
+    persistHistory();
+    renderHistory();
+    setStatus(`Done · ${formatDuration(bundle.duration_ms)}`, "ok");
+  } catch (error) {
+    setStatus("Failed", "bad");
+    showError(error.message || "Could not run the simulation.");
+  } finally {
+    setBusy(false);
   }
 }
 
-function renderFilesList(filter = "") {
-  const list = $("#file-list");
+function renderHistory() {
+  const list = $("#history-list");
   list.replaceChildren();
-  const q = filter.toLowerCase();
-  let shown = 0;
-  for (const path of state.files) {
-    if (q && !path.toLowerCase().includes(q)) continue;
-    const li = el("li", { textContent: path, title: path });
-    li.addEventListener("click", () => openFile(path, li));
-    list.append(li);
-    if (++shown >= 400) break;
+  if (!state.history.length) {
+    list.append(el("li", { class: "empty-history", text: "No runs yet. Results are stored locally in this browser." }));
+    return;
   }
-  if (!shown) list.append(el("li", { className: "muted", textContent: "No files found." }));
-}
-
-async function openFile(path, node) {
-  document.querySelectorAll("#file-list li").forEach((li) => li.classList.remove("active"));
-  node?.classList.add("active");
-  $("#file-title").textContent = path;
-  $("#file-body").textContent = "Loading…";
-  try {
-    const data = await api("/api/file", { rel: path });
-    $("#file-meta").textContent = `${data.size.toLocaleString()} bytes`;
-    $("#file-body").textContent = data.content;
-  } catch (err) {
-    $("#file-body").textContent = String(err);
+  for (const entry of state.history) {
+    const button = el("button", { type: "button", class: "history-item" },
+      el("span", { class: "history-main" },
+        el("strong", { text: entry.name }),
+        el("span", { class: "muted small", text: historyLabel(entry) })),
+      el("span", { class: "history-time", text: formatClock(entry.generated_at) }),
+    );
+    button.addEventListener("click", () => {
+      selectEngine(entry.engine, { autoRun: false, params: entry.params });
+      runEngine();
+    });
+    list.append(button);
   }
 }
 
-async function runSearch(q) {
-  const list = $("#search-results");
-  list.replaceChildren();
-  if (!q.trim()) return;
+async function copyJson() {
+  const button = $("#copy-json");
+  const text = $("#raw-json").textContent;
   try {
-    const data = await api("/api/search", { q });
-    if (!data.hits.length) {
-      list.append(el("li", { className: "muted", textContent: "No matches." }));
-      return;
-    }
-    for (const hit of data.hits) {
-      const li = el("li", { textContent: hit.path });
-      li.addEventListener("click", () => { switchView("files"); openFile(hit.path); });
-      list.append(li);
-    }
-  } catch (err) {
-    list.append(el("li", { className: "error", textContent: String(err) }));
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Copy failed";
   }
+  window.setTimeout(() => { button.textContent = "Copy"; }, 1500);
+}
+
+function downloadJson() {
+  const engine = state.engine?.id || "result";
+  const blob = new Blob([$("#raw-json").textContent], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = el("a", { href: url, download: `frontierforge-${engine}.json` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function renderShell() {
+  const name = state.meta?.name || "FrontierForge";
+  document.title = `${name} Console`;
+  $("#repo-tagline").textContent = state.meta?.tagline || "Seven CPU simulation engines";
+  $("#footer-note").textContent = state.meta?.footer
+    || "Local GUI · CPU simulation · synthetic/demo data only";
+  $("#footer-version").textContent = `${name} v${state.health?.version || state.meta?.version || "2.0.0"}`;
+  $("#engine-count").textContent = `${state.engines.length} available`;
+  const badge = $("#api-status");
+  badge.textContent = state.health?.status === "ok" ? "API online" : "API offline";
+  badge.className = `pill ${state.health?.status === "ok" ? "ok" : "bad"}`;
 }
 
 async function boot() {
   initTheme();
-  document.querySelectorAll(".tab").forEach((tab) =>
-    tab.addEventListener("click", () => switchView(tab.dataset.view)));
+  loadHistory();
+  $("#run-button").addEventListener("click", runEngine);
+  $("#reset-button").addEventListener("click", () => {
+    renderParams();
+    clearError();
+    setStatus("Reset");
+  });
+  $("#params-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    runEngine();
+  });
+  $("#copy-json").addEventListener("click", copyJson);
+  $("#download-json").addEventListener("click", downloadJson);
+  $("#clear-history").addEventListener("click", () => {
+    state.history = [];
+    persistHistory();
+    renderHistory();
+  });
+  window.addEventListener("hashchange", () => {
+    const id = parseHash(window.location.hash);
+    if (id && id !== state.engine?.id) selectEngine(id);
+  });
 
   try {
-    const [health, meta] = await Promise.all([api("/api/health"), api("/api/meta")]);
+    const [health, meta, engines] = await Promise.all([
+      api("/api/health"), api("/api/meta"), api("/api/engines"),
+    ]);
+    state.health = health;
     state.meta = meta;
-    const badge = $("#health");
-    badge.textContent = health.status === "ok" ? "API online" : "API offline";
-    badge.className = `pill ${health.status === "ok" ? "ok" : "bad"}`;
-    $("#footer-root").textContent = meta.repo || "";
-    renderOverview(meta);
-
-    const [docs, tree] = await Promise.all([api("/api/docs"), api("/api/tree")]);
-    state.docs = docs.docs;
-    state.files = tree.files;
-    renderCards(meta, health);
-    renderDocsList();
-    renderFilesList();
-  } catch (err) {
-    const badge = $("#health");
+    state.engines = engines.engines || [];
+    if (!state.engines.length) throw new Error("The backend returned no engines.");
+    renderShell();
+    const wanted = parseHash(window.location.hash);
+    selectEngine(wanted || state.engines[0].id);
+  } catch (error) {
+    const badge = $("#api-status");
     badge.textContent = "API offline";
     badge.className = "pill bad";
-    $("#repo-description").textContent = `Could not reach the backend: ${err}`;
+    setStatus("Offline", "bad");
+    showError(error.message || "Could not reach the backend.");
   }
-
-  $("#doc-filter").addEventListener("input", (e) => renderDocsList(e.target.value));
-  $("#file-filter").addEventListener("input", (e) => renderFilesList(e.target.value));
-  let timer;
-  $("#search-input").addEventListener("input", (e) => {
-    clearTimeout(timer);
-    const value = e.target.value;
-    timer = setTimeout(() => runSearch(value), 220);
-  });
 }
 
 boot();

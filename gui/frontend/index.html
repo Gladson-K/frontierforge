@@ -1,120 +1,127 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-engine="quantum">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark light" />
-  <title>Repository Console</title>
+  <meta name="description" content="Local CPU simulation console for FrontierForge engines." />
+  <title>FrontierForge Console</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">◈</span>
+      <span class="logo" aria-hidden="true">FF</span>
       <div>
-        <h1 id="repo-name">Repository Console</h1>
-        <p id="repo-tagline" class="muted">Local read-only dashboard</p>
+        <h1>FrontierForge <span class="brand-sub">Console</span></h1>
+        <p id="repo-tagline" class="muted">Seven CPU simulation engines</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <span id="health" class="pill pending" title="API health">checking…</span>
-      <button id="theme-toggle" class="ghost" type="button" aria-label="Toggle theme">Theme</button>
+      <span id="api-status" class="pill pending" role="status">connecting…</span>
+      <button id="theme-toggle" class="ghost" type="button" aria-label="Toggle colour theme">
+        <span id="theme-icon" aria-hidden="true">◐</span> Theme
+      </button>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="Views">
-    <button class="tab active" data-view="overview" type="button">Overview</button>
-    <button class="tab" data-view="usecases" type="button">Use cases</button>
-    <button class="tab" data-view="docs" type="button">Docs</button>
-    <button class="tab" data-view="files" type="button">Files</button>
-    <button class="tab" data-view="search" type="button">Search</button>
-  </nav>
-
-  <main>
-    <section id="view-overview" class="view active">
-      <div class="grid cards" id="meta-cards"></div>
-      <div class="split">
-        <article class="panel">
-          <h2>About</h2>
-          <p id="repo-description" class="prose">Loading…</p>
-          <div id="repo-links" class="links"></div>
-          <div id="repo-stack" class="chips"></div>
-          <div id="repo-safety" class="notice" hidden></div>
-        </article>
-        <article class="panel">
-          <h2>Read-only checks</h2>
-          <ul id="check-list" class="checks"></ul>
-          <p class="muted small">Commands are shown for humans; this console does not execute repository code.</p>
-        </article>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Engine navigation">
+      <div class="sidebar-head">
+        <h2>Engines</h2>
+        <span id="engine-count" class="muted small">—</span>
       </div>
-    </section>
-
-    <section id="view-usecases" class="view">
-      <div class="split">
-        <article class="panel">
-          <h2>What this project is for</h2>
-          <ul id="use-case-list" class="use-list"></ul>
-        </article>
-        <article class="panel">
-          <h2>Models &amp; upstream repositories</h2>
-          <ul id="model-list" class="model-list"></ul>
-          <p class="muted small">External links open the upstream project or model page in a new tab.</p>
-        </article>
+      <nav id="engine-list" class="engine-list" aria-label="Simulation engines"></nav>
+      <div class="sidebar-foot">
+        <p class="muted small">CPU simulations · synthetic fixtures only</p>
+        <a class="api-link" href="/api/engines">Engine API</a>
       </div>
-      <article class="panel" style="margin-top: 1rem">
-        <h2>Quick start</h2>
-        <pre id="quick-start" class="doc-body compact">Run the command from the repository root.</pre>
-      </article>
-    </section>
+    </aside>
 
-    <section id="view-docs" class="view">
-      <div class="split wide-left">
-        <aside class="panel list-panel">
-          <h2>Documents</h2>
-          <input id="doc-filter" class="filter" type="search" placeholder="Filter documents…" />
-          <ul id="doc-list" class="file-list"></ul>
-        </aside>
-        <article class="panel reader">
-          <div class="reader-head">
-            <h2 id="doc-title">Select a document</h2>
-            <span id="doc-meta" class="muted small"></span>
+    <main id="main">
+      <section id="error-banner" class="error-banner" role="alert" hidden>
+        <strong>Request failed.</strong>
+        <span id="error-text"></span>
+      </section>
+
+      <section class="hero">
+        <div>
+          <p id="engine-category" class="eyebrow">V2</p>
+          <h2 id="engine-title">Select an engine</h2>
+          <p id="engine-description" class="lede">Choose a simulation from the sidebar.</p>
+        </div>
+        <div class="hero-actions">
+          <button id="run-button" class="primary" type="button">Run simulation</button>
+          <button id="reset-button" class="ghost" type="button">Reset</button>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <article class="panel param-panel">
+          <div class="panel-head">
+            <h3>Parameters</h3>
+            <span id="param-count" class="muted small"></span>
           </div>
-          <pre id="doc-body" class="doc-body">Choose a markdown file to read it here.</pre>
+          <form id="params-form" autocomplete="off">
+            <div id="params-fields" class="param-grid"></div>
+          </form>
+          <p class="panel-note">Inputs are bounded here and re-validated by the backend.</p>
         </article>
-      </div>
-    </section>
 
-    <section id="view-files" class="view">
-      <div class="split wide-left">
-        <aside class="panel list-panel">
-          <h2>Files</h2>
-          <input id="file-filter" class="filter" type="search" placeholder="Filter files…" />
-          <ul id="file-list" class="file-list"></ul>
-        </aside>
-        <article class="panel reader">
-          <div class="reader-head">
-            <h2 id="file-title">Select a file</h2>
-            <span id="file-meta" class="muted small"></span>
+        <article class="panel result-panel" aria-busy="false">
+          <div class="panel-head">
+            <h3>Result</h3>
+            <span id="run-status" class="status" role="status" aria-live="polite">Idle</span>
           </div>
-          <pre id="file-body" class="doc-body">Choose a text file to preview it here.</pre>
+
+          <div id="result-empty" class="empty-state">
+            <span class="empty-mark" aria-hidden="true">▁▂▃▅▇</span>
+            <p>Run a simulation to see metrics, a comparison view and the raw JSON result.</p>
+          </div>
+
+          <div id="result-content" hidden>
+            <div id="metrics" class="metrics"></div>
+
+            <section class="bars-block" aria-labelledby="bars-title">
+              <div class="bars-head">
+                <h4 id="bars-title">Comparison</h4>
+                <span id="bar-note" class="muted small"></span>
+              </div>
+              <div id="bars" class="bars"></div>
+            </section>
+
+            <p id="insight" class="insight"></p>
+            <p id="result-meta" class="result-meta"></p>
+
+            <details class="raw">
+              <summary>Raw JSON</summary>
+              <div class="raw-actions">
+                <button id="copy-json" class="ghost small" type="button">Copy</button>
+                <button id="download-json" class="ghost small" type="button">Download</button>
+              </div>
+              <pre id="raw-json"></pre>
+            </details>
+          </div>
         </article>
-      </div>
-    </section>
+      </section>
 
-    <section id="view-search" class="view">
-      <article class="panel">
-        <h2>Search file names</h2>
-        <input id="search-input" class="filter big" type="search" placeholder="Type part of a path…" />
-        <ul id="search-results" class="file-list"></ul>
-      </article>
-    </section>
-  </main>
+      <section class="panel history-panel" aria-labelledby="history-title">
+        <div class="panel-head">
+          <h3 id="history-title">Recent runs</h3>
+          <button id="clear-history" class="ghost small" type="button">Clear</button>
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
 
-  <footer class="footer">
-    <span id="footer-note">Read-only local console · synthetic/demo data only</span>
-    <span id="footer-root" class="muted small"></span>
-  </footer>
+      <footer class="footer">
+        <span id="footer-note">Local GUI · CPU simulation · synthetic/demo data only</span>
+        <span id="footer-version" class="muted small"></span>
+      </footer>
+    </main>
+  </div>
 
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

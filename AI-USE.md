@@ -25,3 +25,13 @@ Follow `../_governance/DATA-MAP.md`. Never send secrets, personal data, health r
 | Human verification | Automated: 20 unittest testcases passed locally and in `frontierforge:tests`; 21/21 local, CLI and Docker commands passed. Named human review required before release/deployment; no release gate claimed here |
 | Data used | Synthetic fixtures and seeded in-repo generators only; no personal, health, secret or restricted data |
 | Tier/gate | Tier B, no release gate; advisory research experiments, no advantage or safety claim |
+
+## Change record — local GUI console (2026-12-13)
+
+| Field | Record |
+| --- | --- |
+| Tools/models used | `opencode` with `opencode/big-pickle`; local Python 3.12.3, Node v24.22.2 and Docker 29.1.3 only |
+| What was delegated | Replaced the former GUI with a dependency-free stdlib backend and vanilla ES-module frontend; added parameter validation, all seven engine adapters, security headers, backend/frontend-contract tests, Node logic tests, Docker runtimes/test images, documentation and test record |
+| Human verification | Automated: 23/23 local checks passed (14 Python, 9 Node); the same suites passed in Docker; runtime image returned health, catalog and quantum-run responses. Named human review of the diff and a browser check are required before merge |
+| Data used | Synthetic fixtures and seeded in-repo generators only; no personal, health, secret or restricted data; no external egress |
+| Tier/gate | Tier B, no release gate; local CPU simulation console, no advantage, hardware, safety or compliance claim |

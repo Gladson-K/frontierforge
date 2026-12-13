@@ -1,0 +1,6 @@
+FROM node:24-slim
+
+WORKDIR /app/gui/frontend
+COPY gui/frontend ./
+
+CMD ["node", "--test", "logic.test.js"]

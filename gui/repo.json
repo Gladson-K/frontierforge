@@ -1,31 +1,11 @@
 {
   "name": "FrontierForge",
   "slug": "frontierforge",
-  "repo": "https://github.com/Gladson-K/frontierforge",
   "tagline": "Frontier computation workbench",
-  "description": "CPU-only quantum, neuromorphic, photonic and Bayesian experiments with JSON output.",
+  "description": "Interactive CPU simulations for quantum, neuromorphic, Bayesian, photonic, cellular, reversible and reservoir experiments.",
   "version": "2.0.0",
-  "stack": [
-    "Python",
-    "Simulation"
-  ],
-  "safety": null,
-  "checks": [
-    "python -m pytest -q",
-    "python -m frontierforge.cli --help"
-  ],
-  "links": {
-    "Repository": "https://github.com/Gladson-K/frontierforge",
-    "README": "https://github.com/Gladson-K/frontierforge#readme"
-  },
-  "footer": "Read-only local console · synthetic/demo data only",
-  "domain": "Research & Simulation",
-  "accent": "#d0a8ff",
-  "use_cases": [
-    "Explore alternative computing paradigms without special hardware.",
-    "Run quick algorithm demos for teaching or research notes.",
-    "Compare model behavior on synthetic tasks."
-  ],
-  "quick_start": "python -m frontierforge.cli quantum-demo",
-  "models": []
+  "stack": ["Python", "stdlib HTTP", "Vanilla JS"],
+  "safety": "CPU simulations with synthetic fixtures only. No advantage, hardware or safety claim is made.",
+  "footer": "Local GUI · CPU simulation · synthetic/demo data only",
+  "links": {}
 }
